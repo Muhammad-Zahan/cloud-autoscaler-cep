@@ -5,45 +5,53 @@ import matplotlib.pyplot as plt
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
-INPUT_FILE = PROJECT_ROOT / "data" / "baseline_comparison.csv"
-OUTPUT_FILE = PROJECT_ROOT / "data" / "baseline_comparison_graph.png"
+REACTIVE_FILE = PROJECT_ROOT / "data" / "simulation_results.csv"
+PREDICTIVE_FILE = PROJECT_ROOT / "data" / "predictive_simulation.csv"
+OUTPUT_FILE = PROJECT_ROOT / "data" / "queue_comparison.png"
 
+reactive = pd.read_csv(REACTIVE_FILE)
+predictive = pd.read_csv(PREDICTIVE_FILE)
 
-def plot_comparison():
-    df = pd.read_csv(INPUT_FILE)
+# Focus on the flash-sale period.
+start_time = 50390
+end_time = 51000
 
-    metrics = [
-        "total_completed_requests",
-        "maximum_queue",
-        "remaining_queue"
-    ]
+reactive = reactive[
+    (reactive["timestamp_seconds"] >= start_time) &
+    (reactive["timestamp_seconds"] <= end_time)
+]
 
-    titles = [
-        "Total Completed Requests",
-        "Maximum Queue Size",
-        "Remaining Queue"
-    ]
+predictive = predictive[
+    (predictive["timestamp_seconds"] >= start_time) &
+    (predictive["timestamp_seconds"] <= end_time)
+]
 
-    for metric, title in zip(metrics, titles):
-        plt.figure(figsize=(8, 5))
+plt.figure(figsize=(12, 6))
 
-        plt.bar(df["approach"], df[metric])
+plt.plot(
+    reactive["timestamp_seconds"],
+    reactive["queued_requests"],
+    label="Reactive baseline"
+)
 
-        plt.title(title)
-        plt.ylabel("Number of Requests")
-        plt.xlabel("Autoscaling Approach")
+plt.plot(
+    predictive["timestamp_seconds"],
+    predictive["queued_requests"],
+    label="Predictive autoscaler with fallback"
+)
 
-        plt.tight_layout()
+plt.xlabel("Time (seconds)")
+plt.ylabel("Queued requests")
+plt.title("Queue Comparison During Flash Sale")
+plt.legend()
+plt.grid(True)
+plt.tight_layout()
 
-        filename = OUTPUT_FILE.with_name(
-            metric + "_comparison.png"
-        )
+plt.savefig(OUTPUT_FILE, dpi=150)
+plt.show()
 
-        plt.savefig(filename)
-        plt.close()
-
-        print("Graph saved:", filename)
-
-
-if __name__ == "__main__":
-    plot_comparison()
+print("Queue comparison graph saved to:", OUTPUT_FILE)
+print("Reactive maximum queue:",
+      reactive["queued_requests"].max())
+print("Predictive maximum queue:",
+      predictive["queued_requests"].max())
