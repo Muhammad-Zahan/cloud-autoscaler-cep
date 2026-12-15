@@ -2,7 +2,7 @@
 from pathlib import Path
 import pandas as pd
 
-from optimizer import optimize_workers
+from algorithm.optimizer import optimize_workers
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -11,13 +11,11 @@ OUTPUT_FILE = PROJECT_ROOT / "data" / "predictive_decisions.csv"
 
 
 def run_controller():
-
     forecasts = pd.read_csv(INPUT_FILE)
 
     decisions = []
 
     for _, row in forecasts.iterrows():
-
         predicted_rps = float(row["predicted_rps"])
 
         result = optimize_workers(predicted_rps)
@@ -32,7 +30,6 @@ def run_controller():
         })
 
     results_df = pd.DataFrame(decisions)
-
     results_df.to_csv(OUTPUT_FILE, index=False)
 
     print("Predictive controller completed.")
