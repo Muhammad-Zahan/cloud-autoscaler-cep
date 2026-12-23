@@ -96,6 +96,7 @@ def one_run(fault: str, run_number: int, args: argparse.Namespace) -> dict[str, 
     result_csv = ROOT / "data" / f"fault_{fault}_{run_number}.csv"
     requests_csv = ROOT / "data" / f"fault_{fault}_{run_number}_requests.csv"
     replay = [sys.executable, str(ROOT / "load" / "traffic_replay.py"),
+              "--start", str(args.start), "--duration", str(args.duration),
               "--scale", str(args.scale), "--output", str(result_csv),
               "--requests-output", str(requests_csv)]
     proc = subprocess.Popen(replay, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -136,13 +137,20 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scaler", choices=("none", "hpa", "keda"), required=True)
     parser.add_argument("--repeats", type=int, default=5)
-    parser.add_argument("--fault-after-seconds", type=float, default=60.0)
+    parser.add_argument("--fault-after-seconds", type=float, default=2.0)
     parser.add_argument("--network-fault-seconds", type=float, default=15.0)
     parser.add_argument("--replay-timeout-seconds", type=float, default=600.0)
     parser.add_argument("--scale", type=float, default=0.002)
+    parser.add_argument("--start", type=int, default=50471,
+                        help="start in the final high-load 20 seconds of the sale ramp")
+    parser.add_argument("--duration", type=int, default=20,
+                        help="high-load seconds per fault run; HPA/KEDA comparison uses full replay separately")
     args = parser.parse_args()
     if args.repeats < 5:
         parser.error("the project requires at least five runs per fault")
+    if (args.duration <= args.fault_after_seconds or args.fault_after_seconds < 0
+            or args.start < 0 or args.scale <= 0 or args.network_fault_seconds <= 0):
+        parser.error("duration must exceed fault injection time; start must be nonnegative; scale and fault durations positive")
 
     rows = []
     for fault in FAULTS:
