@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 import subprocess
 import sys
 import time
@@ -14,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from algorithm.statistics import summarize_runs
+from algorithm.statistics import percentile, summarize_runs
 
 FAULTS = ("worker-pod", "api-pod", "rabbitmq-pod", "zone-b", "network-delay", "packet-loss")
 
@@ -27,8 +28,10 @@ def run(command: list[str], check: bool = True) -> str:
 
 
 def prepare(mode: str) -> None:
-    run(["kubectl", "delete", "scaledobject", "worker-queue-scaler", "--ignore-not-found=true"], check=False)
-    run(["kubectl", "delete", "hpa", "worker-hpa", "--ignore-not-found=true"], check=False)
+    run(["kubectl", "delete", "scaledobject", "worker-queue-scaler",
+         "--ignore-not-found=true", "--wait=true", "--timeout=120s"], check=False)
+    run(["kubectl", "delete", "hpa", "worker-hpa",
+         "--ignore-not-found=true", "--wait=true", "--timeout=120s"], check=False)
     run(["kubectl", "scale", "deployment/worker", "--replicas=2"])
     run(["kubectl", "rollout", "status", "deployment/worker", "--timeout=180s"])
     if mode != "none":
@@ -133,6 +136,39 @@ def one_run(fault: str, run_number: int, args: argparse.Namespace) -> dict[str, 
         cleanup()
 
 
+def load_saved_run(fault: str, run_number: int) -> dict[str, object] | None:
+    """Recover a finished replay from its raw files after an interrupted campaign."""
+    result_csv = ROOT / "data" / f"fault_{fault}_{run_number}.csv"
+    requests_csv = ROOT / "data" / f"fault_{fault}_{run_number}_requests.csv"
+    e2e_csv = ROOT / "data" / f"fault_{fault}_{run_number}_e2e_p99.csv"
+    if not all(path.is_file() for path in (result_csv, requests_csv, e2e_csv)):
+        return None
+    with result_csv.open(newline="", encoding="utf-8") as source:
+        rows = list(csv.DictReader(source))
+    with requests_csv.open(newline="", encoding="utf-8") as source:
+        requests = list(csv.DictReader(source))
+    with e2e_csv.open(newline="", encoding="utf-8") as source:
+        e2e = list(csv.DictReader(source))
+    accepted_latencies = [float(row["api_latency_ms"]) for row in requests
+                          if row.get("accepted") == "1"]
+    attempted = sum(int(row["attempted"]) for row in rows)
+    accepted = sum(int(row["accepted_2xx"]) for row in rows)
+    e2e_values = [float(row["end_to_end_p99_ms"]) for row in e2e
+                  if row.get("end_to_end_p99_ms") not in (None, "")
+                  and math.isfinite(float(row["end_to_end_p99_ms"]))]
+    return {
+        "fault": fault, "run": run_number,
+        "attempted": attempted, "accepted_2xx": accepted,
+        "failed_percent": 100 * (attempted - accepted) / attempted if attempted else None,
+        "api_p50_ms": percentile(accepted_latencies, 50) if accepted_latencies else None,
+        "api_p99_ms": percentile(accepted_latencies, 99) if accepted_latencies else None,
+        "api_p999_ms": percentile(accepted_latencies, 99.9) if accepted_latencies else None,
+        "end_to_end_p99_max_ms": max(e2e_values, default=None),
+        "e2e_samples": len(e2e_values), "queue_drained": "not saved in prior run",
+        "status": "completed_existing",
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scaler", choices=("none", "hpa", "keda"), required=True)
@@ -145,6 +181,8 @@ def main() -> None:
                         help="start in the final high-load 20 seconds of the sale ramp")
     parser.add_argument("--duration", type=int, default=20,
                         help="high-load seconds per fault run; HPA/KEDA comparison uses full replay separately")
+    parser.add_argument("--resume", action="store_true",
+                        help="reuse completed run CSVs already present in data/")
     args = parser.parse_args()
     if args.repeats < 5:
         parser.error("the project requires at least five runs per fault")
@@ -155,7 +193,9 @@ def main() -> None:
     rows = []
     for fault in FAULTS:
         for run_number in range(1, args.repeats + 1):
-            row = one_run(fault, run_number, args)
+            row = load_saved_run(fault, run_number) if args.resume else None
+            if row is None:
+                row = one_run(fault, run_number, args)
             rows.append(row)
             print(json.dumps(row), flush=True)
     raw_path = ROOT / "data" / "fault_campaign_raw.csv"
@@ -167,7 +207,8 @@ def main() -> None:
 
     summary_rows = []
     for fault in FAULTS:
-        group = [r for r in rows if r["fault"] == fault and r.get("status") == "completed"]
+        group = [r for r in rows if r["fault"] == fault and
+                 r.get("status") in ("completed", "completed_existing")]
         e2e = [float(r["end_to_end_p99_max_ms"]) for r in group if r.get("end_to_end_p99_max_ms") is not None]
         api = [float(r["api_p99_ms"]) for r in group if r.get("api_p99_ms") is not None]
         entry: dict[str, object] = {"fault": fault, "completed_runs": len(group), "required_runs": args.repeats}
