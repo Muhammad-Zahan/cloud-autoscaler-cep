@@ -18,7 +18,7 @@ spec:
           matchLabels: {app: worker}
       containers:
       - name: worker
-        image: worker:v3
+        image: worker:v4
         imagePullPolicy: Never
         ports:
         - containerPort: 8000

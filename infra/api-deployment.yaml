@@ -12,7 +12,7 @@ spec:
     spec:
       containers:
       - name: api
-        image: api:v1
+        image: api:v2
         imagePullPolicy: Never
         ports:
         - containerPort: 5000

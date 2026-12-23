@@ -1,7 +1,7 @@
 kind delete cluster --name autoscaler
 kind create cluster --name autoscaler --config infra/kind.yaml
 .\infra\netem.ps1
-foreach($i in "rabbitmq:3-management","worker:v3","api:v1"){
+foreach($i in "rabbitmq:3-management","worker:v4","api:v2"){
 docker save --platform linux/amd64 $i -o img.tar
 kind load image-archive img.tar --name autoscaler
 Remove-Item img.tar
