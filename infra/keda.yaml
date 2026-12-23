@@ -1,0 +1,47 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: rabbitmq-keda-auth
+type: Opaque
+stringData:
+  host: "http://rabbitmq:15672/"
+  username: user
+  password: changeme123
+---
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: rabbitmq-trigger-auth
+spec:
+  secretTargetRef:
+    - parameter: host
+      name: rabbitmq-keda-auth
+      key: host
+    - parameter: username
+      name: rabbitmq-keda-auth
+      key: username
+    - parameter: password
+      name: rabbitmq-keda-auth
+      key: password
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: worker-queue-scaler
+spec:
+  scaleTargetRef:
+    name: worker
+  minReplicaCount: 2
+  maxReplicaCount: 10
+  pollingInterval: 5
+  cooldownPeriod: 60
+  triggers:
+    - type: rabbitmq
+      metadata:
+        protocol: http
+        queueName: requests
+        mode: QueueLength
+        value: "8"
+        activationValue: "1"
+      authenticationRef:
+        name: rabbitmq-trigger-auth

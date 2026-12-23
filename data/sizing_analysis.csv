@@ -1,0 +1,6 @@
+quantity,value,unit,status
+theoretical per-worker service rate from work time,50.0,requests/second,theoretical; 20 ms service time
+theoretical aggregate service rate,100.0,requests/second,theoretical; assumes workers are independent
+observed aggregate throughput lower bound,62.0,requests/second,observed in prior run; not a saturation measurement
+observed lower bound divided by theoretical aggregate,0.62,ratio,not a measured capacity ratio because observed run may be sender-limited
+theoretical minus observed lower bound,38.0,requests/second,gap to investigate; not proof of worker inefficiency

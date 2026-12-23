@@ -54,6 +54,12 @@ def test_probability_is_valid():
     assert 0 <= result["probability_wait"] <= 1
 
 
+def test_response_p99_is_present_and_above_service_median():
+    result = calculate_mmc(100, 50, 5)
+    assert result["response_p99_seconds"] > 0
+    assert result["response_p99_seconds"] > math.log(2) / 50
+
+
 def test_more_workers_reduce_utilisation():
     result_5 = calculate_mmc(100, 50, 5)
     result_6 = calculate_mmc(100, 50, 6)

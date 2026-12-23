@@ -26,7 +26,8 @@ def run_controller():
             "recommended_workers": result["workers"],
             "utilisation": result["utilisation"],
             "average_wait_seconds": result["average_wait_seconds"],
-            "estimated_cost": result["estimated_cost"]
+            "response_p99_seconds": result["response_p99_seconds"],
+            "estimated_cost_units_per_second": result["estimated_cost_units_per_second"]
         })
 
     results_df = pd.DataFrame(decisions)

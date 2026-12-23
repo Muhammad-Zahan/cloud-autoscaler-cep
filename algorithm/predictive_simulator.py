@@ -39,6 +39,7 @@ def run_simulation():
     emergency_activation_time = None
 
     results = []
+    total_worker_seconds = 0
 
     for _, row in traffic.iterrows():
 
@@ -130,12 +131,21 @@ def run_simulation():
                     "reason": "scale_down"
                 }
 
+        pending_workers = 0
+        if pending_change is not None and pending_change["workers"] > active_workers:
+            pending_workers = pending_change["workers"] - active_workers
+        provisioned_workers = active_workers + pending_workers
+        total_worker_seconds += provisioned_workers
+
         # 6. Record simulation results.
         results.append({
             "timestamp_seconds": timestamp,
             "arrival_rps": arrival_rps,
             "arriving_requests": arriving_requests,
             "active_workers": active_workers,
+            "pending_workers": pending_workers,
+            "provisioned_workers": provisioned_workers,
+            "worker_seconds": provisioned_workers,
             "completed_requests": completed_requests,
             "queued_requests": queued_requests
         })
@@ -180,6 +190,7 @@ def run_simulation():
         "Average active workers:",
         round(results_df["active_workers"].mean(), 2)
     )
+    print("Total provisioned worker-seconds:", total_worker_seconds)
 
     print(
         "Workers at end:",
