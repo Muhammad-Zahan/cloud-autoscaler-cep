@@ -17,7 +17,7 @@ conn = pika.BlockingConnection(
     pika.ConnectionParameters(HOST, credentials=pika.PlainCredentials(USER, PASS)))
 ch = conn.channel()
 ch.queue_declare(queue="requests", durable=True)
-ch.basic_qos(prefetch_count=1)
+ch.basic_qos(prefetch_count=10)
 
 e2e = Histogram("request_e2e_seconds", "Arrival to completion",
                 buckets=(.05, .1, .2, .3, .5, 1, 2, 5, 10, 30, 60))
