@@ -1,4 +1,4 @@
-import os, time, pika
+import os, time, json, pika
 from prometheus_client import start_http_server, Counter, Histogram
 
 COLD_START = int(os.getenv("COLD_START_SECONDS", "45"))
@@ -19,9 +19,14 @@ ch = conn.channel()
 ch.queue_declare(queue="requests", durable=True)
 ch.basic_qos(prefetch_count=1)
 
+e2e = Histogram("request_e2e_seconds", "Arrival to completion",
+                buckets=(.05, .1, .2, .3, .5, 1, 2, 5, 10, 30, 60))
+
 def handle(ch, method, props, body):
     with lat.time():
         time.sleep(WORK_MS / 1000)
+    if body.startswith(b"{"):
+        e2e.observe(time.time() - json.loads(body)["t"])
     done.inc()
     ch.basic_ack(method.delivery_tag)
 
