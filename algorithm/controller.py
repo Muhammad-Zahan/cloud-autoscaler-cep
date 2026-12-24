@@ -48,6 +48,7 @@ def query_queue_depth(base_url: str, queue: str, username: str, password: str,
 
 def run(args: argparse.Namespace) -> None:
     samples: deque[float] = deque(maxlen=args.history)
+    last, last_up = args.min_replicas, 0.0
     while True:
         try:
             arrival = max(0.0, query_prometheus(args.prometheus, args.arrival_query))
@@ -79,6 +80,11 @@ def run(args: argparse.Namespace) -> None:
                     service_rate=args.service_rate,
                 )
             replicas = max(args.min_replicas, min(args.max_replicas, int(decision["workers"])))
+            if replicas > last:
+                last_up = time.time()
+            elif time.time() - last_up < 120:
+                replicas = last
+            last = replicas
             scale_deployment(args.deployment, replicas, args.namespace)
             print(json.dumps({"ts": time.time(), "arrival_rps": arrival,
                               "queue_depth": queue_depth, "predicted_rps": predicted,
