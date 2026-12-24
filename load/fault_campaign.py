@@ -209,17 +209,23 @@ def main() -> None:
     for fault in FAULTS:
         group = [r for r in rows if r["fault"] == fault and
                  r.get("status") in ("completed", "completed_existing")]
-        e2e = [float(r["end_to_end_p99_max_ms"]) for r in group if r.get("end_to_end_p99_max_ms") is not None]
-        api = [float(r["api_p99_ms"]) for r in group if r.get("api_p99_ms") is not None]
         entry: dict[str, object] = {"fault": fault, "completed_runs": len(group), "required_runs": args.repeats}
-        if len(e2e) >= 2:
-            ci = summarize_runs(e2e)
-            entry.update({"e2e_p99_max_mean_ms": ci["mean"], "e2e_p99_max_ci95_low_ms": ci["mean_ci95_low"],
-                          "e2e_p99_max_ci95_high_ms": ci["mean_ci95_high"]})
-        if len(api) >= 2:
-            ci = summarize_runs(api)
-            entry.update({"api_p99_mean_ms": ci["mean"], "api_p99_ci95_low_ms": ci["mean_ci95_low"],
-                          "api_p99_ci95_high_ms": ci["mean_ci95_high"]})
+        metrics = {
+            "failed_percent": "failed_percent",
+            "api_p50_ms": "api_p50_ms",
+            "api_p99_ms": "api_p99_ms",
+            "api_p999_ms": "api_p999_ms",
+            "end_to_end_p99_max_ms": "e2e_p99_max_ms",
+        }
+        for source_name, output_name in metrics.items():
+            values = [float(r[source_name]) for r in group
+                      if r.get(source_name) is not None and
+                      math.isfinite(float(r[source_name]))]
+            if len(values) >= 2:
+                ci = summarize_runs(values)
+                entry[f"{output_name}_mean"] = ci["mean"]
+                entry[f"{output_name}_ci95_low"] = ci["mean_ci95_low"]
+                entry[f"{output_name}_ci95_high"] = ci["mean_ci95_high"]
         summary_rows.append(entry)
     summary_path = ROOT / "data" / "fault_campaign_summary.csv"
     summary_fields = sorted({key for row in summary_rows for key in row})
